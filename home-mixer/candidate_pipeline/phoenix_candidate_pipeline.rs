@@ -37,6 +37,7 @@ use crate::query_hydrators::user_features_query_hydrator::UserFeaturesQueryHydra
 use crate::scorers::author_diversity_scorer::AuthorDiversityScorer;
 use crate::scorers::oon_scorer::OONScorer;
 use crate::scorers::phoenix_scorer::PhoenixScorer;
+use crate::scorers::recency_scorer::RecencyScorer;
 use crate::scorers::weighted_scorer::WeightedScorer;
 use crate::selectors::TopKScoreSelector;
 use crate::side_effects::cache_request_info_side_effect::CacheRequestInfoSideEffect;
@@ -123,11 +124,13 @@ impl PhoenixCandidatePipeline {
         let phoenix_scorer = Box::new(PhoenixScorer { phoenix_client });
         let weighted_scorer = Box::new(WeightedScorer);
         let author_diversity_scorer = Box::new(AuthorDiversityScorer::default());
+        let recency_scorer = Box::new(RecencyScorer::default());
         let oon_scorer = Box::new(OONScorer);
         let scorers: Vec<Box<dyn Scorer<ScoredPostsQuery, PostCandidate>>> = vec![
             phoenix_scorer,
             weighted_scorer,
             author_diversity_scorer,
+            recency_scorer,
             oon_scorer,
         ];
 

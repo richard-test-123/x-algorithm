@@ -24,6 +24,7 @@ pub struct PostCandidate {
     pub retweeted_screen_name: Option<String>,
     pub visibility_reason: Option<vf::FilteredReason>,
     pub subscription_author_id: Option<u64>,
+    pub created_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default)]

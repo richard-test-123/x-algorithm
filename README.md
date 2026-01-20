@@ -4,6 +4,8 @@ This repository contains the core recommendation system powering the "For You" f
 
 > **Note:** The transformer implementation is ported from the [Grok-1 open source release](https://github.com/xai-org/grok-1) by xAI, adapted for recommendation system use cases.
 
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -18,6 +20,15 @@ This repository contains the core recommendation system powering the "For You" f
   - [Scoring and Ranking](#scoring-and-ranking)
   - [Filtering](#filtering)
 - [Key Design Decisions](#key-design-decisions)
+- [Technology Stack](#technology-stack)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
+  - [Running the Services](#running-the-services)
+- [Development](#development)
+  - [Project Structure](#project-structure)
+  - [Testing](#testing)
+- [Contributing](#contributing)
 - [License](#license)
 
 ---
@@ -144,6 +155,11 @@ The orchestration layer that assembles the For You feed. It leverages the `Candi
 
 The server exposes a gRPC endpoint (`ScoredPostsService`) that returns ranked posts for a given user.
 
+**Key Files:**
+- `main.rs` - Server entry point with gRPC configuration
+- `server.rs` - Service implementation
+- `candidate_pipeline/` - Pipeline configuration and execution
+
 ---
 
 ### Thunder
@@ -158,6 +174,12 @@ An in-memory post store and realtime ingestion pipeline that tracks recent posts
 - Automatically trims posts older than the retention period
 
 Thunder enables sub-millisecond lookups for in-network content without hitting an external database.
+
+**Key Files:**
+- `main.rs` - Server entry point with Kafka consumer setup
+- `thunder_service.rs` - gRPC service implementation
+- `posts/post_store.rs` - In-memory post storage and retrieval
+- `kafka/` - Kafka consumer and event processing
 
 ---
 
@@ -179,6 +201,13 @@ Predicts engagement probabilities for each candidate:
 - Uses special attention masking so candidates cannot attend to each other
 - Outputs probabilities for each action type (like, reply, repost, click, etc.)
 
+**Key Files:**
+- `grok.py` - Transformer architecture ported from Grok-1
+- `recsys_model.py` - Ranking model with candidate isolation
+- `recsys_retrieval_model.py` - Two-tower retrieval model
+- `run_ranker.py` - Ranking inference script
+- `run_retrieval.py` - Retrieval inference script
+
 See [`phoenix/README.md`](phoenix/README.md) for detailed architecture documentation.
 
 ---
@@ -190,7 +219,7 @@ See [`phoenix/README.md`](phoenix/README.md) for detailed architecture documenta
 A reusable framework for building recommendation pipelines. Defines traits for:
 
 | Trait | Purpose |
-|-------|---------|
+|-------|------------|
 | `Source` | Fetch candidates from a data source |
 | `Hydrator` | Enrich candidates with additional features |
 | `Filter` | Remove candidates that shouldn't be shown |
@@ -199,6 +228,12 @@ A reusable framework for building recommendation pipelines. Defines traits for:
 | `SideEffect` | Run async side effects (caching, logging) |
 
 The framework runs sources and hydrators in parallel where possible, with configurable error handling and logging.
+
+**Key Files:**
+- `candidate_pipeline.rs` - Core pipeline execution logic
+- `source.rs`, `hydrator.rs`, `filter.rs`, `scorer.rs`, `selector.rs` - Trait definitions
+- `query_hydrator.rs` - Query enrichment trait
+- `side_effect.rs` - Async side effect execution
 
 ---
 
@@ -278,7 +313,7 @@ Filters run at two stages:
 
 **Pre-Scoring Filters:**
 | Filter | Purpose |
-|--------|---------|
+|--------|------------|
 | `DropDuplicatesFilter` | Remove duplicate post IDs |
 | `CoreDataHydrationFilter` | Remove posts that failed to hydrate core metadata |
 | `AgeFilter` | Remove posts older than threshold |
@@ -292,7 +327,7 @@ Filters run at two stages:
 
 **Post-Selection Filters:**
 | Filter | Purpose |
-|--------|---------|
+|--------|------------|
 | `VFFilter` | Remove posts that are deleted/spam/violence/gore etc. |
 | `DedupConversationFilter` | Deduplicate multiple branches of the same conversation thread |
 
@@ -307,10 +342,10 @@ The system relies entirely on the Grok-based transformer to learn relevance from
 During transformer inference, candidates cannot attend to each other—only to the user context. This ensures the score for a post doesn't depend on which other posts are in the batch, making scores consistent and cacheable.
 
 ### 3. Hash-Based Embeddings
-Both retrieval and ranking use multiple hash functions for embedding lookup
+Both retrieval and ranking use multiple hash functions for embedding lookup, enabling efficient feature representation without large embedding tables.
 
 ### 4. Multi-Action Prediction
-Rather than predicting a single "relevance" score, the model predicts probabilities for many actions.
+Rather than predicting a single "relevance" score, the model predicts probabilities for many actions. This allows the system to optimize for different engagement types and penalize negative signals.
 
 ### 5. Composable Pipeline Architecture
 The `candidate-pipeline` crate provides a flexible framework for building recommendation pipelines with:
@@ -320,6 +355,234 @@ The `candidate-pipeline` crate provides a flexible framework for building recomm
 
 ---
 
+## Technology Stack
+
+### Backend Services (Rust)
+- **Language**: Rust (async/await with Tokio runtime)
+- **RPC Framework**: gRPC with Tonic
+- **HTTP Server**: Axum
+- **Kafka**: Event streaming for real-time post ingestion
+- **Logging**: env_logger with structured logging
+
+### ML Components (Python)
+- **Framework**: JAX with Haiku
+- **Model**: Transformer architecture from Grok-1
+- **Python Version**: ≥3.11
+- **Package Manager**: uv
+
+### Infrastructure
+- **Protocol**: gRPC with compression (Gzip, Zstd)
+- **Serialization**: Protocol Buffers
+- **Concurrency**: Async/await with parallel execution
+- **Monitoring**: Built-in metrics and stats logging
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+**For Rust Services (Home Mixer, Thunder):**
+- Rust toolchain (latest stable)
+- Protocol Buffer compiler (`protoc`)
+- Kafka cluster (for Thunder)
+
+**For Python ML Components (Phoenix):**
+- Python ≥3.11
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) package manager
+
+### Installation
+
+#### 1. Clone the Repository
+```bash
+git clone https://github.com/your-org/x-for-you-algorithm.git
+cd x-for-you-algorithm
+```
+
+#### 2. Install Rust Dependencies
+```bash
+# Install Rust if not already installed
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+
+# Build all Rust components
+cargo build --release
+```
+
+#### 3. Install Python Dependencies (Phoenix)
+```bash
+cd phoenix
+
+# Install uv if not already installed
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Install dependencies
+uv sync
+```
+
+### Running the Services
+
+#### Home Mixer
+```bash
+cd home-mixer
+cargo run --release -- \
+  --grpc-port 50051 \
+  --metrics-port 9090 \
+  --reload-interval-minutes 60 \
+  --chunk-size 100
+```
+
+#### Thunder
+```bash
+cd thunder
+cargo run --release -- \
+  --grpc-port 50052 \
+  --http-port 8080 \
+  --kafka-brokers localhost:9092 \
+  --kafka-topic posts \
+  --post-retention-seconds 604800 \
+  --max-concurrent-requests 1000
+```
+
+#### Phoenix Ranking
+```bash
+cd phoenix
+uv run run_ranker.py
+```
+
+#### Phoenix Retrieval
+```bash
+cd phoenix
+uv run run_retrieval.py
+```
+
+---
+
+## Development
+
+### Project Structure
+
+```
+.
+├── candidate-pipeline/     # Reusable pipeline framework (Rust)
+│   ├── candidate_pipeline.rs
+│   ├── filter.rs
+│   ├── hydrator.rs
+│   ├── scorer.rs
+│   ├── selector.rs
+│   └── source.rs
+├── home-mixer/            # Feed orchestration service (Rust)
+│   ├── candidate_hydrators/
+│   ├── candidate_pipeline/
+│   ├── filters/
+│   ├── query_hydrators/
+│   ├── scorers/
+│   ├── selectors/
+│   ├── side_effects/
+│   ├── sources/
+│   ├── main.rs
+│   └── server.rs
+├── thunder/               # In-memory post store (Rust)
+│   ├── kafka/
+│   ├── posts/
+│   ├── main.rs
+│   └── thunder_service.rs
+└── phoenix/               # ML ranking and retrieval (Python/JAX)
+    ├── grok.py
+    ├── recsys_model.py
+    ├── recsys_retrieval_model.py
+    ├── run_ranker.py
+    ├── run_retrieval.py
+    └── pyproject.toml
+```
+
+### Testing
+
+#### Rust Tests
+```bash
+# Run all tests
+cargo test
+
+# Run tests for a specific component
+cargo test -p candidate-pipeline
+cargo test -p home-mixer
+cargo test -p thunder
+```
+
+#### Python Tests (Phoenix)
+```bash
+cd phoenix
+uv run pytest test_recsys_model.py test_recsys_retrieval_model.py
+```
+
+### Code Style
+
+**Rust:**
+- Follow standard Rust formatting: `cargo fmt`
+- Run linter: `cargo clippy`
+
+**Python:**
+- Formatting: Ruff (configured in `pyproject.toml`)
+- Line length: 100 characters
+- Indent: 4 spaces
+
+---
+
+## Contributing
+
+We welcome contributions! Please follow these guidelines:
+
+1. **Code of Conduct**: Be excellent to each other (see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md))
+2. **Fork and Branch**: Create a feature branch from `main`
+3. **Test**: Ensure all tests pass before submitting
+4. **Format**: Run formatters (`cargo fmt`, `ruff format`)
+5. **Commit Messages**: Use clear, descriptive commit messages
+6. **Pull Request**: Submit a PR with a detailed description of changes
+
+### Areas for Contribution
+- Performance optimizations
+- Additional filters and scorers
+- Improved documentation
+- Test coverage
+- Bug fixes
+
+---
+
 ## License
 
 This project is licensed under the Apache License 2.0. See [LICENSE](LICENSE) for details.
+
+```
+Copyright 2026 X.AI Corp.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+---
+
+## Acknowledgments
+
+- **Grok-1 Transformer**: The transformer architecture is ported from the [Grok-1 open source release](https://github.com/xai-org/grok-1) by xAI
+- **JAX & Haiku**: ML framework by Google DeepMind
+- **Rust Community**: For excellent async runtime and gRPC libraries
+
+---
+
+## Contact & Support
+
+For questions, issues, or discussions:
+- **Issues**: [GitHub Issues](https://github.com/your-org/x-for-you-algorithm/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/your-org/x-for-you-algorithm/discussions)
+
+---
+
+**Built with ❤️ by the X Engineering Team**
